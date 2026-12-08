@@ -25,6 +25,32 @@ test('hold scores once on completion, early release misses', () => {
 test('hold release tolerance does not duplicate completion', () => {
  const s = new GameSession([{ time: 1, lane: 0, end: 2 }]); s.down(0, 1.08); s.up(0, 1.9); s.tick(3, new Set()); assert.equal(s.counts.GREAT, 1); assert.equal(s.stats().accuracy, 75);
 });
+test('simultaneous hits keep both lanes for visual feedback and empty presses emit nothing', () => {
+ const session = new GameSession([{ time: 1, lane: 0 }, { time: 1, lane: 4 }]);
+ const pressed = new Set();
+ session.press(2, 1, pressed);
+ session.press(0, 1, pressed);
+ session.press(4, 1, pressed);
+ session.press(4, 1, pressed);
+ assert.deepEqual(session.takeHits(), [{ lane: 0, tail: false }, { lane: 4, tail: false }]);
+ assert.deepEqual(session.takeHits(), []);
+});
+test('hold visuals get one head burst and a tail burst only for successful completion', () => {
+ const session = new GameSession([
+  { time: 1, lane: 0, end: 2 },
+  { time: 1, lane: 1, end: 2 },
+  { time: 1, lane: 2, end: 2 },
+ ]);
+ const pressed = new Set();
+ for (const lane of [0, 1, 2]) session.press(lane, 1, pressed);
+ assert.deepEqual(session.takeHits(), [0, 1, 2].map(lane => ({ lane, tail: false })));
+ session.release(0, 1.5, pressed);
+ assert.deepEqual(session.takeHits(), []);
+ session.release(1, 1.9, pressed);
+ session.tick(2, pressed);
+ session.release(2, 2.01, pressed);
+ assert.deepEqual(session.takeHits(), [{ lane: 1, tail: true }, { lane: 2, tail: true }]);
+});
 test('silent audio is rejected rather than generating random notes', () => assert.throws(() => analyze(new Float32Array(11025 * 10), 11025), /安静/));
 test('synthetic regular impulses produce audio-aligned deterministic charts', () => {
  const rate = 11025, samples = new Float32Array(rate * 20);
