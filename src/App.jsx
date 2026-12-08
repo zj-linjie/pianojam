@@ -17,6 +17,7 @@ export function App() {
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [stats, setStats] = useState({ time: 0 });
   const [best, setBest] = useState({}), [calibrating, setCalibrating] = useState(false), [calibration, setCalibration] = useState('');
   const sessionRef = useRef(null), pressed = useRef(new Set()), statusRef = useRef(status), settingsRef = useRef(settings);
+  const releasedAt = useRef(new Map());
   const ready = useRef(new Map()), job = useRef(0), fileRef = useRef(null), busyRef = useRef(false), calibrationRef = useRef(null);
   statusRef.current = status; settingsRef.current = settings;
   const changeStatus = useCallback(value => { statusRef.current = value; setStatus(value); }, []);
@@ -32,7 +33,14 @@ export function App() {
     setBest(old => { const next = { ...old, [key]: Math.max(old[key] || 0, result.score) }; try { localStorage.setItem('pianojam.best', JSON.stringify(next)); } catch {} return next; });
   }, [changeStatus, mode, player, selected.id]);
   const report = useCallback(data => setStats(data), []);
-  const pauseGame = useCallback((event) => { if (event?.type === 'blur') pressed.current.clear(); if (statusRef.current !== 'playing') return; player.pause(); changeStatus('paused'); }, [changeStatus, player]);
+  const pauseGame = useCallback((event) => {
+    if (event?.type === 'blur') pressed.current.clear();
+    if (statusRef.current !== 'playing') return;
+    releasedAt.current.clear();
+    sessionRef.current.takeHits();
+    player.pause();
+    changeStatus('paused');
+  }, [changeStatus, player]);
   async function resumeGame() {
     if (busyRef.current || modal) return;
     const token = ++job.current; busyRef.current = true; setBusy('恢复播放…');
@@ -67,8 +75,10 @@ export function App() {
     }
     function keyup(event) {
       const lane = MODES[mode].keys.indexOf(event.code); if (lane < 0) return;
-      if (statusRef.current === 'playing') sessionRef.current?.release(lane, player.time() - settingsRef.current.offset / 1000, pressed.current);
-      else pressed.current.delete(lane);
+      if (statusRef.current === 'playing') {
+        if (pressed.current.has(lane)) releasedAt.current.set(lane, performance.now());
+        sessionRef.current?.release(lane, player.time() - settingsRef.current.offset / 1000, pressed.current);
+      } else pressed.current.delete(lane);
     }
     const hidden = () => { if (document.hidden) pauseGame({ type: 'blur' }); };
     window.addEventListener('keydown', keydown); window.addEventListener('keyup', keyup); window.addEventListener('blur', pauseGame); document.addEventListener('visibilitychange', hidden);
@@ -89,7 +99,7 @@ export function App() {
         ready.current.set(selected.id, data);
       }
       if (token !== job.current) return;
-      sessionRef.current = new GameSession(data.charts[mode]); pressed.current.clear();
+      sessionRef.current = new GameSession(data.charts[mode]); pressed.current.clear(); releasedAt.current.clear();
       setStats({ ...sessionRef.current.stats(), time: -2.5 });
       const played = await player.play(data.buffer, -2.5, () => token === job.current && !document.hidden && document.hasFocus());
       if (token !== job.current) return;
@@ -155,7 +165,7 @@ export function App() {
     {isGame ? <>
       <button className="back-button" onClick={leaveGame}><ArrowLeft size={17} /> 曲库</button>
       <div className="game-modes">{Object.entries(MODES).map(([key, x]) => <span className={key === mode ? 'active' : ''} key={key}>{x.label} · {x.lanes}轨</span>)}</div>
-      <GameCanvas sessionRef={sessionRef} player={player} mode={mode} statusRef={statusRef} pressed={pressed} settingsRef={settingsRef} onFrame={report} onEnd={endGame} />
+      <GameCanvas sessionRef={sessionRef} player={player} mode={mode} statusRef={statusRef} pressed={pressed} releasedAt={releasedAt} settingsRef={settingsRef} onFrame={report} onEnd={endGame} />
       <aside className="combo"><div>{String(stats.combo || 0).padStart(3, '0')}</div><span className={stats.feedback?.result === 'MISS' ? 'miss' : ''}>{stats.feedback && stats.now - stats.feedback.time < 1 ? stats.feedback.result : 'COMBO'}</span><i /></aside>
       {status === 'playing' && stats.time < 0 && <div className="countdown"><strong>{Math.ceil(-stats.time)}</strong><span>准备进入节奏</span></div>}
       <div className="game-hint">{status === 'playing' && stats.time > 0 && stats.time < 8 ? '音符到线时按键 · 长条按住至结束' : 'ESC 暂停'}</div>

@@ -14,9 +14,12 @@ export class GameSession {
     this.combo = 0; this.maxCombo = 0; this.earned = 0; this.settled = 0;
     this.counts = { PERFECT: 0, GREAT: 0, GOOD: 0, MISS: 0 };
     this.feedback = null;
+    this.hits = [];
   }
+  takeHits() { return this.hits.splice(0); }
   finish(note, result, now) {
     if (note.state === 'done') return;
+    if (result !== 'MISS') this.hits.push({ lane: note.lane, tail: note.state === 'holding' });
     note.state = 'done'; note.result = result;
     this.counts[result]++; this.settled++; this.earned += WEIGHTS[result];
     this.combo = result === 'MISS' ? 0 : this.combo + 1;
@@ -54,8 +57,10 @@ export class GameSession {
     const n = this.notes.find(n => n.lane === lane && n.state === 'pending' && Math.abs(n.time - now) <= WINDOWS.good);
     if (!n) return null;
     const result = grade(now - n.time);
-    if (n.end) { n.state = 'holding'; n.headGrade = result; this.feedback = { result: 'HOLD', time: now, lane }; }
-    else this.finish(n, result, now);
+    if (n.end) {
+      n.state = 'holding'; n.headGrade = result; this.feedback = { result: 'HOLD', time: now, lane };
+      this.hits.push({ lane, tail: false });
+    } else this.finish(n, result, now);
     return result;
   }
   up(lane, now) {
