@@ -1,0 +1,26 @@
+[
+  {
+    "id": "voxel-revolution",
+    "duration": 129.9069387755102,
+    "bpmEstimate": 123,
+    "onsets": 502,
+    "beginner": 205,
+    "advanced": 341
+  },
+  {
+    "id": "local-forecast",
+    "duration": 165.22448979591837,
+    "bpmEstimate": 123,
+    "onsets": 687,
+    "beginner": 252,
+    "advanced": 427
+  },
+  {
+    "id": "cipher",
+    "duration": 231.26204081632653,
+    "bpmEstimate": 152,
+    "onsets": 428,
+    "beginner": 165,
+    "advanced": 327
+  }
+]
